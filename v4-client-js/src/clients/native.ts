@@ -4,7 +4,8 @@
 */
 
 import { Secp256k1, sha256 } from '@cosmjs/crypto';
-import { EncodeObject, coin as createCoin } from '@cosmjs/proto-signing';
+import { fromBase64, toBase64 } from '@cosmjs/encoding';
+import { EncodeObject, OfflineDirectSigner, coin as createCoin } from '@cosmjs/proto-signing';
 import { MsgTransferEncodeObject, accountFromAny } from '@cosmjs/stargate';
 import { Method } from '@cosmjs/tendermint-rpc';
 import {
@@ -12,9 +13,15 @@ import {
   Order_TimeInForce,
 } from '@dydxprotocol/v4-proto/src/codegen/dydxprotocol/clob/order';
 import * as AuthModule from 'cosmjs-types/cosmos/auth/v1beta1/query';
+import { SignDoc } from 'cosmjs-types/cosmos/tx/v1beta1/tx';
 import Long from 'long';
 
-import { BECH32_PREFIX, GAS_MULTIPLIER, NOBLE_BECH32_PREFIX } from '../lib/constants';
+import {
+  BECH32_PREFIX,
+  GAS_MULTIPLIER,
+  INJECTIVE_BECH32_PREFIX,
+  NOBLE_BECH32_PREFIX,
+} from '../lib/constants';
 import { UserError } from '../lib/errors';
 import { ByteArrayEncoding, encodeJson } from '../lib/helpers';
 import { deriveHDKeyFromEthereumSignature, deriveHDKeyFromMnemonic } from '../lib/onboarding';
@@ -55,6 +62,8 @@ declare global {
   var nobleClient: NobleClient | undefined;
   // eslint-disable-next-line vars-on-top, no-var
   var nobleWallet: LocalWallet | undefined;
+  // eslint-disable-next-line vars-on-top, no-var
+  var injectiveWallet: LocalWallet | undefined;
 }
 
 export async function connectClient(network: Network): Promise<string> {
@@ -148,6 +157,10 @@ export async function connectWallet(mnemonic: string): Promise<string> {
   try {
     globalThis.wallet = await LocalWallet.fromMnemonic(mnemonic, BECH32_PREFIX);
     globalThis.nobleWallet = await LocalWallet.fromMnemonic(mnemonic, NOBLE_BECH32_PREFIX);
+    globalThis.injectiveWallet = await LocalWallet.fromEthSecp256k1Mnemonic(
+      mnemonic,
+      INJECTIVE_BECH32_PREFIX,
+    );
 
     const { privateKey, publicKey } = deriveHDKeyFromMnemonic(mnemonic);
     globalThis.hdKey = {
@@ -162,7 +175,8 @@ export async function connectWallet(mnemonic: string): Promise<string> {
     }
 
     const address = globalThis.wallet.address!;
-    return encodeJson({ address });
+    const injectiveAddress = globalThis.injectiveWallet.address!;
+    return encodeJson({ address, injectiveAddress });
   } catch (e) {
     return wrappedError(e);
   }
@@ -1365,6 +1379,41 @@ export async function signPushNotificationTokenRegistrationPayload(
       publicKey: Buffer.from(globalThis.hdKey.publicKey).toString('base64'),
       timestamp: timestampInSeconds,
     });
+  } catch (error) {
+    return wrappedError(error);
+  }
+}
+
+export async function getInjectivePublicKey(): Promise<string> {
+  try {
+    const wallet = globalThis.injectiveWallet;
+    if (wallet === undefined) {
+      throw new UserError('injectiveWallet is not set. Call connectWallet() first');
+    }
+    const [account] = await wallet.offlineSigner!.getAccounts();
+    return encodeJson({ publicKey: toBase64(account.pubkey) });
+  } catch (error) {
+    return wrappedError(error);
+  }
+}
+
+export async function signInjectiveDirect(payload: string): Promise<string> {
+  try {
+    const wallet = globalThis.injectiveWallet;
+    if (wallet === undefined) {
+      throw new UserError('injectiveWallet is not set. Call connectWallet() first');
+    }
+    const json = JSON.parse(payload);
+    const signDoc = json.signDoc;
+    if (signDoc === undefined) {
+      throw new UserError('signDoc is not set');
+    }
+    const signer = wallet.offlineSigner as OfflineDirectSigner;
+    const { signature } = await signer.signDirect(
+      wallet.address!,
+      SignDoc.decode(fromBase64(signDoc)),
+    );
+    return encodeJson({ signature: signature.signature });
   } catch (error) {
     return wrappedError(error);
   }
