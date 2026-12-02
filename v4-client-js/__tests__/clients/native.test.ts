@@ -1,6 +1,11 @@
 import { toBase64 } from '@cosmjs/encoding';
 
-import { connectWallet, getInjectivePublicKey, signInjectiveDirect } from '../../src/clients/native';
+import {
+  connectWallet,
+  getInjectiveEvmAddress,
+  getInjectivePublicKey,
+  signInjectiveDirect,
+} from '../../src/clients/native';
 
 // Shared with the iOS and Android Injective signer tests
 const MNEMONIC = 'test test test test test test test test test test test junk';
@@ -38,6 +43,20 @@ describe('native Injective signing', () => {
 
     expect(JSON.parse(await signInjectiveDirect('{}')).error.message).toEqual(
       'signDoc is not set',
+    );
+  });
+
+  it('Converts the Injective address to its EVM address', async () => {
+    const { injectiveAddress } = JSON.parse(await connectWallet(MNEMONIC));
+
+    expect(JSON.parse(await getInjectiveEvmAddress(injectiveAddress))).toEqual({
+      evmAddress: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
+    });
+  });
+
+  it('Errors on an invalid Injective address', async () => {
+    expect(JSON.parse(await getInjectiveEvmAddress('inj1invalid')).error.message).toEqual(
+      'Invalid injective address: inj1invalid',
     );
   });
 });
