@@ -16,6 +16,7 @@ import * as AuthModule from 'cosmjs-types/cosmos/auth/v1beta1/query';
 import { SignDoc } from 'cosmjs-types/cosmos/tx/v1beta1/tx';
 import Long from 'long';
 
+import { getInjectiveEvmAddress as convertInjectiveToEvmAddress } from '../lib/address-utils';
 import {
   BECH32_PREFIX,
   GAS_MULTIPLIER,
@@ -1392,6 +1393,15 @@ export async function getInjectivePublicKey(): Promise<string> {
     }
     const [account] = await wallet.offlineSigner!.getAccounts();
     return encodeJson({ publicKey: toBase64(account.pubkey) });
+  } catch (error) {
+    return wrappedError(error);
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/require-await
+export async function getInjectiveEvmAddress(injectiveAddress: string): Promise<string> {
+  try {
+    return encodeJson({ evmAddress: convertInjectiveToEvmAddress(injectiveAddress) });
   } catch (error) {
     return wrappedError(error);
   }
