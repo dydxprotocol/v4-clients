@@ -1411,7 +1411,7 @@ class NodeClient(MutatingNodeClient):
 
         order_size = quantum_value / 10 ** (-market.market["atomicResolution"])
         if reduce_by is not None:
-            order_size = min(order_size, reduce_by)
+            order_size = min(order_size, float(reduce_by))
         order_id = market.order_id(
             address, subaccount_number, client_id, OrderFlags.SHORT_TERM
         )
