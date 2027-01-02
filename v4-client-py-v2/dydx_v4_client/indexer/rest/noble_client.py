@@ -37,16 +37,23 @@ class NobleClient:
     A client for interacting with the Noble blockchain.
     """
 
-    def __init__(self, rest_endpoint: str, default_client_memo: Optional[str] = None):
+    def __init__(
+        self,
+        rest_endpoint: str,
+        default_client_memo: Optional[str] = None,
+        chain_id: Optional[str] = None,
+    ):
         """
         Initializes a new instance of the NobleClient.
 
         Args:
             rest_endpoint (str): The REST endpoint URL for the Noble blockchain.
             default_client_memo (Optional[str]): The default client memo for transactions.
+            chain_id (Optional[str]): The chain ID for signing transactions.
         """
         self.rest_endpoint = rest_endpoint
         self.default_client_memo = default_client_memo
+        self.chain_id = chain_id
         self.wallet = None
         self.channel = None
 
@@ -170,17 +177,20 @@ class NobleClient:
             raise ValueError("NobleClient channel not initialized")
         if self.wallet is None:
             raise ValueError("NobleClient wallet not initialized")
+        if not self.chain_id:
+            raise ValueError("NobleClient chain_id not initialized")
 
         # Simulate to get the gas estimate
         fee = await self.simulate_transaction(
             messages, gas_price, memo or self.default_client_memo
         )
 
-        # Sign and broadcast the transaction
+        # Fetch account info once, then sign and broadcast the transaction
+        account = await self.get_account(self.wallet.address)
         signer_info = SignerInfo(
             public_key=as_any(self.wallet.public_key),
             mode_info=ModeInfo(single=ModeInfo.Single(mode=SignMode.SIGN_MODE_DIRECT)),
-            sequence=self.get_account(self.wallet.address).sequence,
+            sequence=account.sequence,
         )
         body = TxBody(messages=messages, memo=memo or self.default_client_memo)
         auth_info = AuthInfo(signer_infos=[signer_info], fee=fee)
@@ -188,7 +198,7 @@ class NobleClient:
             SignDoc(
                 body_bytes=body.SerializeToString(),
                 auth_info_bytes=auth_info.SerializeToString(),
-                account_number=self.get_account(self.wallet.address).account_number,
+                account_number=account.account_number,
                 chain_id=self.chain_id,
             ).SerializeToString()
         )
@@ -225,10 +235,11 @@ class NobleClient:
             raise ValueError("NobleClient wallet not initialized")
 
         # Get simulated response
+        account = await self.get_account(self.wallet.address)
         signer_info = SignerInfo(
             public_key=as_any(self.wallet.public_key),
             mode_info=ModeInfo(single=ModeInfo.Single(mode=SignMode.SIGN_MODE_DIRECT)),
-            sequence=self.get_account(self.wallet.address).sequence,
+            sequence=account.sequence,
         )
         body = TxBody(messages=messages, memo=memo or self.default_client_memo)
         auth_info = AuthInfo(signer_infos=[signer_info], fee=Fee(gas_limit=0))
