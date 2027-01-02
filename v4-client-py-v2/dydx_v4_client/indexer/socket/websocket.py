@@ -115,7 +115,7 @@ class IndexerSocket(websocket.WebSocketApp):
             url=url,
             header=header,
             on_open=on_open,
-            on_message=as_json(on_message),
+            on_message=as_json(on_message) if on_message is not None else None,
             *args,
             **kwargs,
         )
